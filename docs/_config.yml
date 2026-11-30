@@ -18,12 +18,12 @@ title: "Carl Allen: Homepage"
 
 name: Carl Allen
 status: Independent AI Researcher \\
-email: carl.allen@ens.fr
+email: carl_a@me.com
 
 description: > # this means to ignore newlines until "baseurl:"
-  ML Postdoc, ENS Paris
+  Researching mathematical theory behind AI.
 baseurl: "" #/carl-allen"                        ### the subpath of your site, e.g. /blog
-url: "https://carl_a@me.com"              # url: "http://example.com" # the base hostname & protocol for your site
+url: "https://carl-allen.github.io"              # url: "http://example.com" # the base hostname & protocol for your site
 
 
 twitter_username: carl_s_allen
