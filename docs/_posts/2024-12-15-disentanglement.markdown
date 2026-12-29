@@ -1,305 +1,278 @@
 ---
 layout:     post
-title:      "Disentangling Disentanglement: how VAEs learn Independent Components"
+title:      "Disentangling Disentanglement: Independent Factors in Generative Models"
 date:       2024-12-15 21:39:00 +0100
+last_modified_at: 2026-12-29
 author:     Carl Allen
-paper-link: https://arxiv.org/pdf/2410.22559
-link-text:  "[arXiv]"
+paper-link: https://openreview.net/pdf?id=3Kq1axaXfK
+link-text:  "[paper]"
 categories: Theory
 
 ---
 
 {% include_relative _includes/head.html %}
 
-
 <p align="center">
-  <img src="/assets/disentanglement/banner.jpg" 
-        alt="woooh" 
-        width="100%" 
-        height="100" 
-        style="display: block; margin: 0 auto"  />
+  <img src="/assets/disentanglement/banner.jpg" alt="Illustration introducing disentanglement" style="display: block; width: 100%; height: 100px; object-fit: cover; margin: 0 auto;" />
 </p>
 
 <table>
   <tr>
-    <th>This post summarises <a href="https://arxiv.org/pdf/2410.22559">Unpicking Data at the Seams: VAEs, Disentanglement and Independent Components (Allen, 2024)</a>, which explains <b>why disentanglement arises in generative latent variable models</b>. </th>
+    <th>This post summarises <a href="https://openreview.net/pdf?id=3Kq1axaXfK">Disentanglement as Identifiable Pushforward Factorisation (Allen, NeurIPS 2026)</a>: a geometric account of independent factors in generative models, when those factors are identifiable, and why VAEs often favour related structure.</th>
   </tr>
 </table>
 
-**Disentanglement** is an intriguing phenomenon observed in generative latent variable models, such as [_Variational Autoencoders_ (VAEs)][VAE] (our focus), [Generative Adversarial Networks (GANs)](https://arxiv.org/pdf/1406.2661) and [latent Diffusion models](https://openaccess.thecvf.com/content/CVPR2022/papers/Rombach_High-Resolution_Image_Synthesis_With_Latent_Diffusion_Models_CVPR_2022_paper.pdf). Although disentanglement has not been rigorously defined, it refers to when semantically meaningful factors of the data map to distinct dimensions in latent space. This allows, for example, images to be generated that vary by a particular feature by changing a *single* latent dimension (Figure 1 (left), or [this video on disentanglement in GANs](https://www.youtube.com/watch?v=DbQNKdtoqUw)). It also allows apparent "embedding arithmetic", e.g. the vector difference between embeddings of two images that vary in style can be added to that of a third image to transform its style (Figure 1, right).
+<p><small>Updated 29 December 2026 to reflect the final paper.</small></p>
 
-While disentanglement is often associated with particular model families whose popularity may ebb and flow (e.g. VAEs, $\beta$-VAEs, GANs), we show that the phenomenon itself **relates to the latent structure of the data** and is more fundamental than any model that may expose it.
+**Disentanglement** is an intriguing phenomenon observed in generative latent variable models, such as [Variational Autoencoders (VAEs)][VAE] and Generative Adversarial Networks (GANs). Changing a *single* latent dimension can change a recognisable feature of an image, such as its orientation or lighting, while other features remain approximately fixed. Related control over image properties also appears in latent diffusion models (Figure 1).
 
-<br>
+This is useful: beyond generating realistic samples, we would like a model with **independently usable controls over how the data vary**. It is also intriguing because, in models such as VAEs, those controls can emerge without labels or an objective explicitly asking for them. What structure has the model found, and why should its latent dimensions align with it?
+
 <style>
-#left {
-   width: 75%;
-    float:left;
-}
-
-#rightAside {
-    width: 25%;
-    float:right;
+.disentanglement-figure { margin: 1.5em 0; text-align: center; }
+.disentanglement-figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.disentanglement-figure figcaption { margin-top: 0.6em; font-size: 0.85em; line-height: 1.5; }
+.disentanglement-examples { display: grid; grid-template-columns: 3fr 1fr; align-items: center; gap: 0.75em; }
+.disentanglement-examples .traversal-rows img + img { margin-top: 0.3em; }
+.post-content .MathJax_Display, .post-content .MJXc-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; box-sizing: border-box; padding: 0.3em 0; }
+@media (max-width: 550px) {
+  .disentanglement-examples { grid-template-columns: 1fr; }
+  .disentanglement-examples .style-example { max-width: 180px; margin: 0.5em auto 0; }
+  .post-content .MathJax_Display, .post-content .MJXc-display { text-align: left !important; }
 }
 </style>
 
-<p align="center">
-  <div id="left">
-    <img src="/assets/disentanglement/faces2.png" 
-                    alt="faces" 
-                    width="490" 
-                    height="70"/>
-            <img src="/assets/disentanglement/numbers.png" 
-                    alt="numbers" 
-                    width="493" 
-                    height="70"/>
-            <img src="/assets/disentanglement/frogs.png" 
-                    alt="frogs" 
-                    width="490" 
-                    height="70"/>
+<figure class="disentanglement-figure">
+  <div class="disentanglement-examples">
+    <div class="traversal-rows">
+      <img src="/assets/disentanglement/faces2.png" alt="A row of generated faces showing a controlled change in appearance" />
+      <img src="/assets/disentanglement/numbers.png" alt="A row of generated digits showing a controlled change in style" />
+      <img src="/assets/disentanglement/frogs.png" alt="A row of generated frogs showing a controlled change in appearance" />
+    </div>
+    <div class="style-example">
+      <img src="/assets/disentanglement/diffusion_church.png" alt="Examples of transferring an image style in a diffusion model" />
+    </div>
   </div>
-  <div id="rightAside">
-            <img src="/assets/disentanglement/diffusion_church.png" 
-                  alt="frogs" 
-                  width="180" 
-                  height="210"/>
-  </div>
-</p>
-<p align="center">
-    <small>Figure 1. Illustrating disentanglement: <emph>(left)</emph> Each row of images varies by a single semantic feature, e.g. hair style or orientation. Disentanglement means that (i) such images can be generated by varying a _single_ latent dimension, i.e. by traversing the latent space in "axis-aligned" directions (parallel to standard basis vectors); and (ii) each latent variable affects a distinct semantic feature rather than several or all. <emph>(right)</emph> Changing the style of an image in diffusion models by disentangled features. (Images from <a href="[url](https://arxiv.org/pdf/2002.03754)">Voynov & Babenko (2020)</a> and <a href="[url](https://openaccess.thecvf.com/content/CVPR2023/papers/Wu_Uncovering_the_Disentanglement_Capability_in_Text-to-Image_Diffusion_Models_CVPR_2023_paper.pdf)">Wu et al. (2023))</a></small>
-</p>
+  <figcaption><strong>Figure 1.</strong> Examples motivating disentanglement: controlled variation along latent directions (left), and style editing in a diffusion model (right). Images from <a href="https://arxiv.org/pdf/2002.03754">Voynov &amp; Babenko (2020)</a> and <a href="https://openaccess.thecvf.com/content/CVPR2023/papers/Wu_Uncovering_the_Disentanglement_Capability_in_Text-to-Image_Diffusion_Models_CVPR_2023_paper.pdf">Wu et al. (2023)</a>.</figcaption>
+</figure>
 
+$$\bullet$$ **Motivation**: A generative model can fit the data distribution while organising its latent variables in many different ways. Even requiring those variables to be statistically independent does not generally select a unique description.[^nonlinear-ica] To identify factors, we need additional structure: for example, information from time or paired observations, or restrictions on the generating function. We investigate the latter approach.
 
-$$\bullet$$ **Motivation**: Disentanglement is particularly intriguing because models such as VAEs are not intentionally designed to achieve it, and it even occurs in settings impossible for other methods (i.e. isotropic Gaussian prior).[^locatello]$$^,$$[^khemakem] Thus understanding disentanglement may provide new insights into how models learn and what is learnable. More broadly, the ability to separate out independent aspects of the data is relevant to many areas of machine learning, and teasing its generative factors apart may offer fundamental insights into the data itself. 
+Images make the phenomenon easy to see, but the question is more general. We might also want to discover independent sources of variation in signals or scientific measurements where we cannot simply look at an example and name what changed. This is part of the appeal of understanding disentanglement at the level of the data distribution.
 
-Machine learning has made incredible breakthroughs in recent years but our theoretical understanding lags notably behind, which may have serious implications as models increasingly reach the public sphere. Thus, a fundamental motivation for this work is to unravel some of the mystery of machine learning. We re-emphasise that disentanglement is not a model feature, rather a property of the data that a model may or may not expose and so is of more general interest. That said, autoencoding the data is often the first step in latent diffusion models, so understanding the latent space is relevant to current state of the art models.
-
-$$\bullet$$ **Approach**: Recent works suggest that disentanglement arises in VAEs because commonly used diagonal posterior covariance matrices promote column-orthogonality in the decoder's Jacobian.[^rolinek]$$^,$$[^kumarpoole] In empirical support, columns of the decoder Jacobian are indeed found to be closer to orthogonal in VAEs with diagonal covariance than those with full covariance or general auto-encoders;[^rolinek] and directly encouraging column-orthogonality with a constraint is shown to induce disentanglement.[^kumarpoole] 
-
-Building on this, [Allen (2024)][paper]: (A) further clarifies the connection between diagonal covariance and Jacobian orthogonality and (B) explains how disentanglement follows, showing that it amounts to **factorising the data distribution into *statistically independent components***.
-
-
-
-<table>
-  <tr>
-    <th>$$
-        \begin{equation}
-        \text{diag. posterior covariance} 
-            \quad  \overset{A}{\Rightarrow}\quad   \text{column-orthog. Jacobian} 
-            \quad \overset{B}{\Rightarrow}\quad    \text{disentanglement}
-        \end{equation}
-        $$
- </th>
-  </tr>
-</table>
-
-
-$$\bullet$$ **Problem set-up**: As in a VAE (or GAN), we assume that data $$x\in\mathcal{X} \subseteq\mathbb{R}^n$$ are generated by a latent variable model: independent latent variables are sampled $$z\in\mathcal{Z} =\mathbb{R}^m$$, $$p(z) = \prod_ip(z_i)$$, and <abbr title="A deterministic GAN generator can be thought of the limiting case as Var[x|z] tends to 0.">mapped stochastically to the data space by sampling $$x\sim p(x\mid z)$$</abbr>. The latent prior is commonly assumed to be isotropically Gaussian $$p_\theta(z_i) = \mathcal{N}(z_i,0,1)$$. We also assume $$p_\theta(x\mid z)$$ is Gaussian.
-[Notation: unsubscripted probability distributions denote the ground truth; subscripts indicate modelled distribution.]
-
+$$\bullet$$ **Approach**: Earlier work connected VAE disentanglement to *orthogonal columns of the decoder's Jacobian*.[^rolinek][^kumarpoole] We develop a density-level definition, show that it corresponds to **two** conditions on the generator, and establish when its factors are unique. We then return to VAEs to explain why a seemingly innocuous computational choice, diagonal posterior covariance, can favour this geometry.
 
 ---
 
-**TL;DR**: 
-1. Disentanglement provably occurs in the _linear_ case, $$p_\theta(x\mid z) = \mathcal{N}(x; Dz,\sigma^2I),\ D\in\mathbb{R}^{n\times m}$$, corresponding to [probabilistic PCA (PPCA)][PPCA]. Of the infinite set of known solutions, a VAE with diagonal posterior covariance finds only those in which latent dimensions $$z_i$$ map to independent factors of variation in the data distribution, which defines _disentanglement_.
-2. Surprisingly, the rationale for the linear case (described later in this post) extends to non-linear VAEs with diagonal posterior covariance. The latter property encourages columns of the decoder's Jacobian to be (approximately) orthogonal, which in turn means independent latent variables $$z_i$$ pass through the decoder and emerge (in $$\mathcal{X}$$) as statistically independent components that factorise the full push-forward distribution over the decoder-defined manifold.
-   * i.e. diagonal covariances cause the decoder to map independent factors in the latent space to independent components in the data space.
-3. A VAE's objective is maximised if the model distribution matches that of the data, hence if the data distribution factorises into independent components then the model distribution must similarly factorise. So independent factors of the data align with independent factors of the model, which (approximately) align with latent variables $$z_i$$ (from 2.) and so independent factors of $$p(x)$$ map to distinct latent variables of the model, i.e. $$p(x)$$ is _disentangled_.
+**TL;DR**:
+
+1. **What is separated?** We define independent factors as one-dimensional densities along curves, or *seams*, on the generated data manifold, each controlled by one latent coordinate.
+2. **What makes them independent?** Orthogonal Jacobian columns align latent axes with seams (**C1**). A second condition makes each seam's stretching depend only on its own coordinate (**C2**). Together they characterise this particular notion of disentanglement.
+3. **Are the factors unique?** Within this class, and when the intrinsic log-density Hessian has distinct eigenvalues, the distribution determines the seam directions up to permutation and sign.
+4. **Why do VAEs often find related structure?** An exact covariance identity explains a preference induced by diagonal posteriors. The resulting training mechanism is approximate, which helps explain why the effect is variable.
 
 ---
----
-<br>
 
-<table>
-  <tr>
-    <th>$$
-    \begin{equation}
-    \text{diag. posterior covariance} 
-        \quad  \overset{A}{\Rightarrow}\quad   \text{column-orthog. Jacobian} 
-        \color{lightgray}{\quad \overset{B}{\Rightarrow}\quad    \text{disentanglement}}
-    \end{equation}
-    $$
- </th>
-  </tr>
-</table>
+### (A) Independent Factors in the Generated Distribution
 
-### (A) From Diagonal Covariance to Jacobian Orthogonality
+We begin with the usual ingredients of a latent variable model: independent latent variables $$z\in\mathcal Z\subseteq\mathbb R^m$$ and a generator $$d:\mathcal Z\to\mathcal X\subseteq\mathbb R^n$$, with $$m\leq n$$:
 
-The VAE fits a latent variable model $$p_\theta(x) =\int_z p_\theta(x\mid z)p_\theta(z)$$ to  the data distribution $$p(x)$$ by maximising the Evidence Lower Bound (ELBO),
+$$
+x=d(z),\qquad p(z)=\prod_{i=1}^{m}p_i(z_i).
+$$
 
-$$\ell(\theta, \phi) \quad =\quad \int p(x) \int q_\phi(z\mid x) 
-\ \{\ \log p_\theta(x\mid z) \,-\, \beta \log \tfrac{q_\phi(z\mid x)}{p_\theta(z)} \ \}\ dz dx\ ,$$
+For the geometric results, we assume the generator is smooth and injective, with a full-rank Jacobian on the region considered. It is therefore invertible *onto its image*, the manifold $$\mathcal M_d=\{d(z):z\in\mathcal Z\}$$. This need not fill the ambient data space: a low-dimensional surface can sit inside a much larger pixel space.
 
-where the ELBO has $$\beta=1$$ and [$$\beta>1$$ is found to improve disentanglement][betaVAE]. We assume common VAE assumptions:
-* $$p_\theta(x\mid z) =\mathcal{N}(x;\,d(x),\sigma^2)\quad$$ with *decoder* $$d\in\mathcal{C}^2$$ (injective) and fixed variance $$\sigma^2$$;
-* $$q_\phi(z\mid x)=\mathcal{N}(z;\,e(x),\Sigma_x)\quad$$ with *encoder* $$e$$ and learned variance $$\Sigma_x$$; and
-* $$p_\theta(z)\quad\ \ \ =\mathcal{N}(z;\,0,I)\quad$$ where $$z_i$$ are *independent* with $$p_\theta(z_i)=\mathcal{N}(z_i;0,1)$$.
+> A **pushforward distribution** is the distribution of a function's output when its input is random. We write $$p_\mu$$ for its density on $$\mathcal M_d$$, measured relative to the volume induced by the Euclidean metric in data space.
 
-> **Maximising the ELBO = _maximum-likelihood$$^{++}$$_**: Maximising the likelihood $$\int p(x)\log p_\theta(x)$$ minimises the KL divergence between the data and model distributions, but this is often intractable for a latent variable model. Maximising the ELBO minimises the KL divergences between $$p(x)q_\phi(z\mid x)$$ *and* $$p_\theta(x)p_\theta(z\mid x)\doteq p_\theta(x\mid z)p_\theta(z)$$, aligning two models of the joint distribution.
+The function could be a VAE decoder, a GAN generator or a flow. For a noisy VAE likelihood, $$d(z)=\mathbb E[x\mid z]$$ describes the *mean* manifold; the density on this manifold is different from the full noisy observation density $$p_\theta(x)$$.
 
-The ELBO is optimised when $$\Sigma_x$$ relates to the Hessian of $$\log p_\theta(x\mid z)$$ ([Opper & Archambeau](http://www0.cs.ucl.ac.uk/staff/c.archambeau/publ/neco_mo09_web.pdf)) hence under certain conditions[^conditions] when:
+#### The linear case
+
+For intuition, consider $$d(z)=Dz$$ with a standard Gaussian prior. The output is Gaussian on a linear subspace. If its principal variances are distinct, the data distribution has a distinguished set of principal axes. But the isotropic latent prior can be rotated without changing its distribution, so an arbitrary fitted decoder need not align latent axes with those data axes.
+
+Consider an aligned decoder $$D=US$$, where $$U$$ has orthonormal columns and $$S$$ is diagonal with positive entries $$s_i$$. In the data coordinates defined by $$U$$,
+
+$$
+u=U^\top x=Sz,\qquad u_i=s_i z_i.
+$$
+
+Each $$u_i$$ depends on a different independent $$z_i$$. Thus the $$u_i$$ are independent, and changing one latent coordinate changes one of these components. This gives a simple example of the structure we want.
+
+<figure class="disentanglement-figure">
+  <img src="/assets/disentanglement/linear.png" alt="An independent latent prior mapped by a linear decoder onto orthogonal directions in a data subspace" width="600" />
+  <figcaption><strong>Figure 2.</strong> A linear decoder $d:\mathcal Z\to\mathcal X$. With an aligned decoder, latent coordinate lines (blue) map to independent component directions in data space (red).</figcaption>
+</figure>
+
+For a nonlinear generator, the corresponding directions can turn as we move through the data. We need to understand both their geometry and the probability density along them.
+
+### (B) From Directions to Independent Seams
+
+At a point $$z$$, the generator's Jacobian $$J_z$$ describes how a small change in the latent variables changes the output. Its singular value decomposition,
+
+$$
+J_z=U_zS_zV_z^\top,
+$$
+
+pairs directions in latent space (columns of $$V_z$$) with directions tangent to the data manifold (columns of $$U_z$$). The singular values $$s_i(z)>0$$ give their local stretching. Following one of these directions from point to point traces a curve on the manifold: a **seam**.[^regularity]
+
+<figure class="disentanglement-figure">
+  <img src="/assets/disentanglement/non_linear.png" alt="Latent coordinate lines mapped to curved seams on a generated manifold" width="600" />
+  <figcaption><strong>Figure 3.</strong> A nonlinear decoder $d:\mathcal Z\to\mathcal X$. Latent axes map to the illustrated seams when C1 holds. Their directions and stretching can vary across the manifold; C2 imposes an additional restriction on that stretching.</figcaption>
+</figure>
+
+How does probability change under this map? Stretching a region spreads its probability over a larger volume, reducing the density. The manifold change-of-variables formula gives
 
 $$
 \begin{equation}
-  \Sigma_x^{-1} 
-    \ \ \overset{O\&A}{=}\ \ I - \mathbb{E}_{q(z\mid x)}[\tfrac{\partial^2\log p_\theta(x\mid z)}{\partial z_i\partial z_j}]
-    \ \ \approx\ \ I + \mathbb{E}_{q(z\mid x)}[\tfrac{1}{\beta\sigma^2}J_z^\top J_z]\ ,
-  \tag{1}\label{eq:one}
+p_\mu(d(z))
+=\frac{p(z)}{\sqrt{\det(J_z^\top J_z)}}
+=\prod_{i=1}^{m}\frac{p_i(z_i)}{s_i(z)}.
+\tag{1}\label{eq:density}
 \end{equation}
 $$
 
-where $$J_z$$ is the Jacobian of $$d$$ evaluated at $$z$$. For this to hold with diagonal $$\Sigma_x$$, **columns of $$J_z$$ must be (approximately) orthogonal**, $$\forall z$$.[^suggested] If $$J_z=U_zS_zV_z^\top$$ is the singular value decomposition (SVD), then $$J_z$$ is column-orthogonal $$\quad $$ _iff_ $$\ \  J_z^\top J_z = V_zS_z^2V_z^\top$$ is diagonal $$\quad$$  _iff_ $$\ \ V_z=I$$. Hence, by the definition of the Jacobian, diagonal covariances mean that perturbations in latent space in standard basis vectors $$z_i$$ (right singular vectors of $J_z$) correspond to perturbations in data space in directions $$\mathbf{u}_i$$ (column $$i$$ of $$U_z$$, left singular vectors of $$J_z$$), with no effect in any other $$\mathbf{u}_{j\ne i}$$. Note that this singles out axis-aligned directions in the latent space as "special", breaking the rotational symmetry implied by the Gaussian prior.
+We have a product, but **a product alone does not imply independent factors**: each denominator $$s_i(z)$$ may depend on every latent coordinate. The paper identifies two conditions that give it the required interpretation:
 
+* **C1: align latent axes with seams.** The columns of $$J_z$$ are orthogonal, so $$J_z^\top J_z$$ is diagonal. On the regular region, its right singular vectors coincide with latent coordinate axes, up to relabelling and sign. Varying one $$z_i$$ follows one seam.
+* **C2: remove cross-dependence of stretching.** The stretch along that seam depends only on its own coordinate:
 
-> **Take-away**: the ELBO is maximised as approximate posterior covariances $$\Sigma_x$$ tend to optimal posterior covariances defined by derivatives of $$\log p_\theta(x\mid z)$$. Diagonal covariances do not necessarily imply column-orthogonality in the decoder Jacobian, but _if they exist_, the VAE looks for solutions where the Hessian is diagonal hence where columns of the Jacobian are ($\approx$) orthogonal.
-<!-- (hinting towards learning independent factors). -->
+$$
+\frac{\partial s_i}{\partial z_j}=0\quad\text{for }i\ne j,
+\qquad\text{so }s_i(z)=s_i(z_i).
+$$
 
----
----
-<br>
+A simple example shows why C2 matters. On a sector with $$0<r<1$$ and $$0<\theta<\pi$$, the polar map $$d(r,\theta)=(r\cos\theta,r\sin\theta)$$ has orthogonal radial and angular directions. But their stretches are $$1$$ and $$r$$: moving through the same angle covers more distance at a larger radius. Even if radius and angle are statistically independent, their geometric stretching is coupled. C1 holds, while C2 fails.
 
-<table>
-  <tr>
-    <th>$$
-      \begin{equation}
-      {\color{lightgray}{\text{diag. posterior covariance} 
-          \quad  \overset{A}{\Rightarrow}}}\quad   \text{column-orthog. Jacobian}
-          \quad \overset{B}{\Rightarrow}\quad    \text{disentanglement}
-      \end{equation}
-      $$
- </th>
-  </tr>
-</table>
+When both conditions hold, distance along the $$i$$th seam can be measured by an arc-length coordinate
 
+$$
+u_i(z_i)=\int_{z_{i,0}}^{z_i}s_i(t)\,dt.
+$$
 
-### (B) From Orthogonality to Statistical Independence
-
-Understanding that diagonal posterior covariance promotes column-orthogonality in the decoder Jacobian, the question then is how does that _geometric_ property leads to the _statistical_ property of disentanglement. For that we consider the *push-forward* distribution defined by the decoder, supported over a $$m$$-dimensional manifold $$\mathcal{M}_d\subseteq\mathcal{X}$$. 
-
-> A **push-forward distribution** describes the probability distribution of the output of a deterministic function given an input distribution. A VAE decoder maps samples of the latent prior $$p_\theta(z)$$ to the data space, where it defines a manifold $$\mathcal{M}_d$$ and push-forward distribution over it. 
-
----
-
-#### Linear Case
-
-For intuition, we first consider the linear case $$x=d(z)=Dz$$,  $$D\in\mathbb{R}^{n\times m}$$, the model considered in [Probabilistic PCA (PPCA)][PPCA], which has a tractable MLE solution and known optimal posterior
+Each $$u_i$$ is a function of only one independent latent variable. Its one-dimensional density is $$f_i(u_i(z_i))=p_i(z_i)/s_i(z_i)$$, so Equation \eqref{eq:density} becomes
 
 $$
 \begin{equation}
-  p_\theta(z\mid x) = \mathcal{N}(z;\, \tfrac{1}{\sigma^2}M D^\top x,\, M) \quad\quad\quad M = (I + \tfrac{1}{\sigma^2}D^\top D)^{-1}
-  \tag{2}\label{eq:two}
+p_\mu(d(z))=\prod_{i=1}^{m}f_i(u_i(z_i)).
+\tag{2}\label{eq:factorisation}
 \end{equation}
 $$
 
-Since $D$ is the Jacobian of $d$, the latter expression is in fact a special case of \eqref{eq:one}. Hence if $$D=USV^\top$$ is the SVD, the ELBO is maximised when $$\Sigma_x=M,\ \forall x\in\mathcal{X}$$ and so, for diagonal $$\Sigma_x$$, when $$V=I$$. 
+> **Independent-factor disentanglement**: the manifold density factorises into independent one-dimensional seam densities, each obtained by varying a distinct latent coordinate. Under the paper's assumptions, **this definition holds if and only if C1 and C2 hold**.
 
-<p align="center">
-  <img src="/assets/disentanglement/linear.png" 
-          alt="linear2" 
-          width="440" 
-          height="190" 
-          style="display: block; margin: 0 auto"  />
-  <small>Figure 2. Illustration of linear decoder $d:\mathcal{X}\to\mathcal{Z}$. The latent Gaussian prior is mapped to a Gaussian distribution in the data space over a linear manifold. </small>
-</p>
+C2 is automatic for a linear generator because its Jacobian, and therefore its singular values, are constant. It is the additional restriction needed to extend this particular linear intuition to nonlinear generators.
 
+### (C) When Are the Factors Identifiable?
 
-The aim is to understand how that constraint affects how independent dimensions $$z_i\in\mathcal{Z}$$ and the probability density over them pass through the decoder. For a given point $$z^*\in \mathcal{Z}$$, let: 
-* $$\mathcal{Z^{(i)}}\subset\mathcal{Z}$$ be lines passing through $$z^*$$ parallel to each standard basis vector $$e_i$$ (blue dashed lines in Fig. 2), and $$\mathcal{M}_d^{(i)}\subset\mathcal{M_d}$$  be their images under $$d$$ that follow  $$\mathbf{u}_i$$, the left singular vectors of  $$D$$ (red dashed lines); and
-* $$x^{(U)}=U^\top x=U^\top Dz^*$$  be $x$ in the basis defined by columns of $$U$$[^notation]
+A model can have independent factors without those factors being uniquely determined by the observed distribution. Could a second generator, fitting exactly the same data, produce a different set of seams?
 
-Crucially, the Jacobian of the map from $$z$$ to $$x^{(U)}$$ is the _diagonal_ matrix $$S$$, i.e. $$\tfrac{\partial x^{(U)}_i}{\partial z_j} =\{s_i\doteq S_{i,i} \text{ if }i=j; 0 \text{ o/w}\}$$. It then follows that independent $$z_i$$ map to independent components $$x^{(U)}_i$$ since:
-1. each $$x^{(U)}_i$$ varies only with a distinct $$z_i$$ by considering  $$\tfrac{\partial x^{(U)}_i}{\partial z_j}$$ and so are *independent*;
-2. the push-forward of $$d$$ restricted to $$\mathcal{Z^{(i)}}$$ has density $$p(x^{(U)}_i) = \mid\! s_i\!\mid ^{-1}p(z_i)$$ over $$\mathcal{M}_d^{(i)}$$; and
-3. the full push-forward distribution is $$p(Dz) = \mid\!D\!\mid ^{-1}p(z) = \prod_i \mid\! s_i\!\mid^{-1}p(z_i) = \prod _ip(x^{(U)}_i)$$.
+Within the C1–C2 class, the density provides a way to answer this. In the orthonormal arc-length coordinates above,
 
-This shows that the push-forward distribution defined by the decoder factorises as a product of independent univariate distributions $$p(x^{(U)}_i)$$, which each correspond to a distinct latent dimension $$z_i$$. Thus, if the data follows that generative process and so factorises (with factors determined by the SVD of ground truth $$D$$), then the ELBO is maximised when independent factors of the model align with those of the data and so p(x) is **disentangled** as a product of *independent components* that align with latent dimensions.
+$$
+\log p_\mu(x)=\sum_i\log f_i(u_i).
+$$
 
-This may not seem a surprise in the linear case since it is known from the outset that the push-forward distribution is Gaussian and so factorises as a product of univariate Gaussians. However, neither that fact nor the linearity of $$d$$ was used at any stage.
+The intrinsic Hessian of the log density is therefore diagonal in these coordinates: its eigenvectors follow the seams, with eigenvalues $$\frac{d^2}{du_i^2}\log f_i(u_i)$$. If those eigenvalues are distinct, they select the seam directions uniquely, apart from their order and orientation.
 
-<!-- From $$J_z =\tfrac{d x}{d z}=US, \tfrac{d x}{d u} = U$$, we have $$\tfrac{d u}{d z} =S$$, so $$\tfrac{\partial u_i}{\partial z_j} = \{s_i$$ if $$i= j$$, otherwise $$0\}$$ and each $$u_i$$ depends on a distinct independent r.v. so are *independent*.
-2. restricting $$D$$ to $$z_i\in \mathcal{Z}^{(i)}$$ and so $$u_i\in\mathcal{M_d^{(i)}}$$, $$p(u_i)= s_i^{-1}p(z_i)$$ (defined over $$\mathcal{M_d^{(i)}}$$)
- -->
+Consequently, **two generators satisfying C1–C2 and producing the same manifold density must recover the same seam directions**, under the regularity and distinct-eigenvalue assumptions. With standard Gaussian priors, the paper obtains identification up to permutation and sign. Allowing different factorised priors also allows each latent coordinate to be reparameterised separately.
 
----
+This is a positive identifiability result for a restricted class of nonlinear generators. Classical nonlinear ICA is unidentifiable when the mixing function is unrestricted; positive results become possible by specifying additional structure.[^nonlinear-ica][^function-classes] Here that structure has a direct interpretation in terms of the generated density and the generator's derivatives. It does not depend on the mechanism used to train a VAE.
 
-#### Non-linear Case with Diagonal Jacobian
+There is still a distinction between identifying these statistical factors and naming them “lighting”, “shape” or some other human concept. Recovering particular factors of interest requires a reason the true generating process satisfies the class assumptions. We return to that question below.
 
-<p align="center">
-  <img src="/assets/disentanglement/non_linear.png" 
-        alt="non_linear2" 
-        width="420" 
-        height="200" 
-        style="display: block; margin: 0 auto"  />
-  <small>Figure 3. Illustration of non-linear decoder $d:\mathcal{X}\to\mathcal{Z}$. The latent Gaussian prior is mapped to a push-forward distribution in the data space over a non-linear manifold. </small>
-</p>
+### (D) Why VAEs Often Favour This Geometry
 
+We now return to the original puzzle: why might a VAE discover related structure without being explicitly asked to?
 
-We now take an analogous approach for a general VAE ($$x=d(z)$$, $$d\in\mathcal{C}^2$$) _with column-orthogonal decoder Jacobian_. The Jacobian and its factors, $$J_z=U_zS_zV_z^\top$$, may now vary with $$z$$, however column-orthogonality restricts $$V_z=I,\ \forall z\in \mathcal{Z}$$ and $$U_z$$, $$S_z$$ are continuous w.r.t. $$z$$ (from $$d\in\mathcal{C}^2$$ and [Papadopoulo & Lourakis (2006)](https://inria.hal.science/inria-00072686/file/RR-3961.pdf)). 
+A Gaussian VAE uses a standard Gaussian prior and models
 
-As in the linear case, for any $$z^*\in \mathcal{Z}$$, we can define lines $$\mathcal{Z^{(i)}}\subset\mathcal{Z}$$ passing through $$z^*$$ parallel to the standard basis (blue dashed lines in Fig. 3), and their images under $$d$$, $$\mathcal{M}_d^{(i)}\subset\mathcal{M_d}$$, which are potentially curved sub-manifolds following (local) left singular vectors of $$J_{z^*}$$ (red dashed lines).
+$$
+q_\phi(z\mid x)=\mathcal N(z;e(x),\Sigma_x),
+\qquad
+p_\theta(x\mid z)=\mathcal N(x;d(z),\sigma^2I).
+$$
 
-Considering $$x=d(z)$$ in the local $$U$$-basis (i.e. columns of $$U_z$$), denoted $$x^{(U)}=U_z^\top x$$, the Jacobian of the map from $$z$$ to $$U_z^\top x^{(U)}$$ is again _diagonal_ $$S_z$$. Hence,  as in the linear case, independent $$z_i\in\mathcal{Z}$$ map to independent components $$x^{(U)}_i$$ and:
-1. $$\{x^{(U)}_i\}_i$$ are *independent* (by consideration of partial derivatives $$\tfrac{\partial x^{(U)}_i}{\partial z_j}$$);
-2. the push-forward of $$d$$ restricted to $$\mathcal{Z^{(i)}}$$ has density $$p(x^{(U)}_i) = \mid\! s_i\!\mid^{-1}p(z_i)$$ over $$\mathcal{M}_d^{(i)}$$; and
-3. the full push-forward satisfies $$p(d(z)) = \mid J_z\mid ^{-1}p(z) = \prod_i \mid\! s_i\!\mid^{-1}p(z_i) = \prod _ip(x^{(U)}_i)$$.
+The approximate posterior covariance $$\Sigma_x$$ is usually diagonal, largely for computational efficiency. But this restriction also affects the decoder learned during training.
 
-Thus, by the same argument as in the linear case, the distribution over the decoder manifold factorises as a product of independent univariate push-forward distributions $$p(x^{(U)}_i)$$, each corresponding to a distinct latent dimension $$z_i$$. 
+At $$\beta=1$$, the ELBO for an observation is its model log likelihood minus the KL divergence between the approximate and true posteriors. Thus two decoders can fit the data equally well while one has a posterior that the variational family can represent more accurately. A diagonal family gives the model a preference for decoders compatible with it.
 
-Putting everything together:
-* The ELBO is maximised if the model distribution fits the data distribution, so assuming that the data distribution has independent factors (by being generated under the considered model or otherwise) the model distribution must factorise similarly.
-* From part A, diagonal covariance matrices encourage the decoder's Jacobian to be (approximately) column-orthogonal and, where so, the push-forward distribution over the model manifold factorises into components aligned with latent dimensions (from part B).
-* Thus the ELBO is maximised if independent components of the data distribution align with those of the model and if those of the model align with latent dimensions, thus the VAE **aligns independent components that factorise the data distribution with latent dimensions**, which defines *disentanglement*.
-   * (Identifiability depends on uniqueness of independent component distributions, analogous to uniqueness of singular values in the linear case).
+The paper makes the connection to decoder geometry precise through an exact identity. For a fixed decoder, an *unrestricted* optimal Gaussian covariance satisfies
 
-> **Key insight**: the above result hinges on the SVD of the Jacobian $$J_z = U_zS_zV_z^\top$$. By differentiability of $$d$$, the bases defined by columns of $$U_z$$ and $$V_z$$ (in $$\mathcal{X}$$ and $$\mathcal{Z}$$ resp.) are continuous in $$z$$ so basis vectors form continuous curves in each domain (these are linear in $$\mathcal{Z}$$ when $$V_z=I$$). By definition of the SVD, traversing a submanifold in one domain corresponds to traversing a corresponding submanifold in the other and the mapping between $$x$$ considered in the $$U$$-basis and $$z$$ considered in the $$V$$ basis has diagonal Jacobian given by $$S_z$$  - irrespective of how complex $$d$$ may be, whether a single linear layer or a thousand-layer CNN! As such, probability densities over submanifolds in $$\mathcal{Z}$$ map separably to their counterpart in $$\mathcal{X}$$, which is to say, independent components in $$\mathcal{Z}$$ map to independent components in $$\mathcal{X}$$.
+$$
+\begin{equation}
+\begin{aligned}
+(\Sigma_x^*)^{-1}
+&=I-\frac{1}{\beta}\mathbb E_q\!\left[\nabla_z^2\log p_\theta(x\mid z)\right]\\[4pt]
+&=I+\frac{1}{\beta\sigma^2}\mathbb E_q\!\left[
+J_z^\top J_z-\sum_k(x_k-d_k(z))\,\nabla_z^2d_k(z)
+\right].
+\end{aligned}
+\tag{3}\label{eq:covariance}
+\end{equation}
+$$
 
-**Notes**:
-* While we assume $$d\in\mathcal{C^2}$$, i.e. differentiability, the result also holds for continuous $$d\in\mathcal{C^1}$$ _differentiable almost everywhere_, e.g. ReLU networks.
-* We recommend reading [the full paper][paper] for further details, such as:
-  * consideration of whether orthogonality is strictly _necessary_ for disentanglement (the argument above shows it is _sufficient_);
-  * further consideration of model _identifiability_, i.e. up to what symmetries a VAE can identify ground truth generative factors; and
-  * explanation of the role of $\beta$ in a [$\beta$-VAE][betaVAE], notably:
-     * if $$p_\theta(x\mid z)$$ is of exponential family form then $$\beta$$ corresponds to Var$$_\theta[x\mid z]$$ (generalising $\sigma^2$ in the Gaussian case); and
-     * $\beta$ acts a "glue" determining how close data points need to be (in Euclidean norm) for the model to treat them as "similar", i.e. for their representations to merge.
+Here $$q(z\mid x)$$ is the Gaussian at that unrestricted optimum. The first term involves Jacobian orthogonality; the second involves the decoder's second derivatives, weighted by reconstruction residuals. This extends earlier approximate relationships.[^rolinek][^kumarpoole]
 
-<!-- 
-**Interpreting β in β-VAEs**
+A diagonal covariance can attain this unrestricted optimum only if the right-hand side is diagonal. Under joint training, this favours decoders with compatible derivative structure. However, the identity constrains an **expectation of a difference**: it does not force each term to be diagonal at every point. The paper connects separate diagonality near posterior-supported regions to C1 and, with accurate reconstruction and concentrated posteriors, to C2 at first order.
 
-β-VAEs introduce a hyperparameter β that scales the KL divergence term in the ELBO. Empirical studies have shown that increasing β enhances disentanglement, often at the cost of reconstruction quality. The sources offer a novel interpretation of β, viewing it as a factor scaling the variance of the likelihood distribution.
+> **Take-away**: the covariance identity is exact, while its implication for trained VAEs is a conditional, approximate mechanism. Diagonal posteriors can favour the geometry required for independent seam factors; they do not guarantee that training produces it everywhere.
 
-Increasing β corresponds to increasing the variance of the likelihood, essentially making the model more uncertain about its reconstructions. This increased uncertainty leads to greater overlap between the posterior distributions of nearby data points. As the ELBO encourages Jacobian orthogonality in expectation over the posterior distributions, larger overlap implies that orthogonality constraints apply over a broader region in the latent space, promoting stronger disentanglement.
+This also gives plausible reasons for the variability of disentanglement reported in practice.[^locatello]
 
-Conversely, decreasing β reduces the likelihood variance, mitigating the issue of "posterior collapse". This phenomenon occurs when the likelihood becomes overly expressive, directly modeling the data distribution and rendering the latent variables redundant. By reducing the likelihood variance, β < 1 constrains the model's flexibility, preventing it from learning a trivial solution. -->
+#### What the experiments show
 
----
----
+The linear case makes the distinction particularly clear. Both full- and diagonal-posterior VAEs can fit the same Gaussian data. With diagonal posteriors, the learned decoder aligns latent axes with the data's independent principal components; a full-posterior model can retain an arbitrary latent rotation.
 
-### Final remarks
+<figure class="disentanglement-figure">
+  <a href="/assets/disentanglement/final_linear_results.png"><img src="/assets/disentanglement/final_linear_results.png" alt="Linear VAE experiment comparing distribution fit, latent-axis alignment and learned component directions for diagonal and full posteriors" /></a>
+  <figcaption><strong>Figure 4.</strong> Linear experiment from the final paper (Figure 2). Both models fit the distribution (left), but diagonal posteriors induce axis alignment (centre) and align traversals with the independent components (right). Click to enlarge.</figcaption>
+</figure>
 
-We hope this post provides clearer insight into (i) what disentanglement means and how diagonal covariances, a seemingly innocuous design choice motivated by computational efficiency, leads to it; (ii) how statistically independent components of the data form "seams" running through the data manifold, which a VAE tries to "unpick"; and (iii) how understanding may transfer surprisingly well from linear to non-linear models.
+On dSprites, stronger derivative diagonality broadly accompanies better recovery of known generative factors for diagonal-posterior models as $$\beta$$ increases. Full-posterior models do not show the same clear trend. The evidence for Jacobian orthogonality is stronger than that for the Hessian structure. CelebA experiments provide further qualitative support through face traversals and the geometry of active latent dimensions.
+
+<figure class="disentanglement-figure">
+  <a href="/assets/disentanglement/final_nonlinear_results.png"><img src="/assets/disentanglement/final_nonlinear_results.png" alt="dSprites results comparing factor-recovery scores, latent-factor information and decoder derivative structure for diagonal and full posterior VAEs" /></a>
+  <figcaption><strong>Figure 5.</strong> Nonlinear experiments from the final paper (Figure 4), averaged over multiple runs. For diagonal posteriors, stronger Jacobian diagonality broadly accompanies improved factor recovery as $\beta$ increases; full posteriors do not show the same clear trend. Click to enlarge.</figcaption>
+</figure>
+
+#### What does $\beta$ change?
+
+For the Gaussian likelihood with fixed $$\sigma^2$$, multiplying the KL term by $$\beta$$ is equivalent, up to a positive scaling of the objective and an additive constant, to using observation variance $$\beta\sigma^2$$ in an ordinary ELBO.
+
+The paper's analysis suggests that wider posteriors and greater overlap broaden where compatible decoder geometry is encouraged. This helps explain the familiar tendency for larger $$\beta$$ to improve disentanglement while making reconstructions blurrier. It also motivates an experiment: start with a larger $$\beta$$ to encourage alignment, then reduce it to sharpen reconstruction. The paper's dSprites experiment with $$\beta:1\to10^{-3}$$ illustrates this possibility.
+
+The generator geometry is relevant beyond VAEs. Jacobian orthogonality penalties in GANs target C1 directly, while penalties on mixed generator derivatives relate to the second-order structure above. The general factorisation and identifiability results apply to the generator; the diagonal-posterior argument is one way a particular model family can be biased towards that structure.
 
 ---
 
-This work throws up many interesting questions, e.g.:
-* if the VAE objective aims to disentangle, why is disentanglement not observed more reliably, e.g. as observed by [Locatello et al. (2019)](https://arxiv.org/pdf/1811.12359)?
-* how does this relate to VAE extensions that enhance entanglement, such as [FactorVAE](https://arxiv.org/abs/1802.05983) and [TC-VAE](https://arxiv.org/abs/1802.04942)?
-* can this be used to automatically identify independent factors in the latent space of other models, e.g. GANs and latent diffusion models?
-* since this result is for continuous data domains, does it translate to discrete data such as text?
-* what does this insight into the structure of the data mean for other modelling paradigms, e.g. supervised, semi-supervised, self-supervised and reinforcement learning?
+### Final Remarks
 
-If any of these or related questions are of interest and you would like to collaborate, please free to get in touch (by email, twitter or bluesky).
+We have connected a familiar visual phenomenon to a precise special case: independent densities along manifold seams, derivative conditions that characterise them, and assumptions under which the density selects those seams uniquely. This gives a concrete example of what **generative modelling with identifiable controls** can mean.
 
-Thanks for reading! We welcome any constructive feedback or discussion on this post on bluesky (I have pinned a link @carl-allen.bsky.social).
+The result also makes the next question precise: **which natural features fit this class, and how can the class be broadened?** In the arc-length coordinates $$u_i$$, C1–C2 make the induced metric the identity, so the regular region is *intrinsically flat*, even though it can bend in the surrounding data space. A sphere patch is outside this class. Meaningful factors can also interact: rotating a larger object can change the image more than rotating a smaller one, much like the radius-and-angle example. We should therefore distinguish three questions:
 
-[paper]: https://arxiv.org/pdf/2410.22559
-[VAE]: https://arxiv.org/pdf/1312.6114v11
-[betaVAE]: https://openreview.net/forum?id=Sy2fzU9gl
-[PPCA]: https://academic.oup.com/jrsssb/article-abstract/61/3/611/7083217
+* **Can the factors be recovered?** The generator must preserve their information; injectivity is an assumption here.
+* **Are they uniquely determined?** The paper provides a positive answer within its restricted class and spectral assumptions.
+* **Does that class describe the variation we care about?** The empirical examples give partial encouragement, but this remains a separate scientific question.
 
-[^notation]: Note that we use slightly different notation to the [original paper][paper].
-[^suggested]: As previously suggested more additional approximation steps and assumptions.[^rolinek]$$^,$$[^kumarpoole]
-[^conditions]: When second derivatives of the decoder are small almost everywhere, e.g. as in ReLU networks ([see Abhishek & Kumar, 2020](https://arxiv.org/pdf/2002.00041)).
-[^rolinek]: [Variational Autoencoders Pursue PCA Directions (by Accident); Rolinek et al. (2019)](https://arxiv.org/pdf/1812.06775)
-[^kumarpoole]: [On Implicit Regularization in β-VAEs; Kumar \& Poole (2020)](https://arxiv.org/pdf/2002.00041)
-[^locatello]: [Challenging Common Assumptions in the Unsupervised Learning of Disentangled Representations; Locatello et al. (2019)](https://arxiv.org/pdf/1811.12359)
-[^khemakem]: [Variational Autoencoders and Nonlinear ICA: A Unifying Framework; Khemakhem et al. (2020)](https://proceedings.mlr.press/v108/khemakhem20a/khemakhem20a.pdf)
+These distinctions suggest several interesting directions:
+
+* Which natural variations satisfy C1, C2, or related conditions, and why? Which choice of data-space geometry makes those conditions meaningful?
+* Can we broaden the identifiable class to allow interactions between factors, intrinsic curvature or groups of coordinates?
+* Can generator constraints be enforced more directly, retaining the useful effect across architectures and training runs?
+* Can such models discover independent factors in data where we do not already know what to look for?
+
+If any of these questions are of interest and you would like to collaborate, please feel free to get in touch by [email](mailto:carl_a@me.com) or [Bluesky](https://bsky.app/profile/carl-allen.bsky.social).
+
+Thanks for reading! We welcome constructive feedback and discussion.
+
+[paper]: https://openreview.net/pdf?id=3Kq1axaXfK
+[VAE]: https://arxiv.org/pdf/1312.6114
+
+[^rolinek]: [Variational Autoencoders Pursue PCA Directions (by Accident); Rolinek et al. (2019)](https://arxiv.org/pdf/1812.06775).
+[^kumarpoole]: [On Implicit Regularization in β-VAEs; Kumar & Poole (2020)](https://arxiv.org/pdf/2002.00041).
+[^nonlinear-ica]: [Nonlinear Independent Component Analysis: Existence and Uniqueness Results; Hyvärinen & Pajunen (1999)](https://www.cs.helsinki.fi/u/ahyvarin/papers/NN99.pdf). The non-identifiability result concerns unrestricted nonlinear mixing; it does not exclude positive results for restricted classes.
+[^function-classes]: For earlier restricted-class results, see, for example, [Function Classes for Identifiable Nonlinear Independent Component Analysis; Buchholz et al. (2022)](https://proceedings.neurips.cc/paper_files/paper/2022/hash/6c5da478b9d13f541993d67897a0bb30-Abstract-Conference.html). Section 8 of the [final paper][paper] discusses the relation to this and other approaches.
+[^regularity]: The paper works on a connected regular region where the Jacobian has full column rank and distinct positive singular values, allowing its singular directions to be followed consistently. This condition on the Jacobian is separate from the distinct-eigenvalue assumption for the intrinsic log-density Hessian used in the identifiability result. See Sections 2–4 and 6 of the [paper][paper].
+[^locatello]: [Challenging Common Assumptions in the Unsupervised Learning of Disentangled Representations; Locatello et al. (2019)](https://arxiv.org/pdf/1811.12359).
