@@ -5,8 +5,7 @@
 layout: home
 ---
 
-I am a [Laplace Junior Chair](https://data-ens.github.io/jobs/) in Machine Learning at École Normale Supérieure, Paris in the group of Stéphane Mallat, Giulio Biroli and Garbiele Peyré. I was previously a postdoctoral fellow at [ETH Zurich](https://ai.ethz.ch/) and finished my PhD in Machine Learning in 2021 at the [University of Edinburgh](https://www.ed.ac.uk/informatics), supervised by Profs [Tim 
-Hospedales](https://homepages.inf.ed.ac.uk/thospeda/) and [Iain Murray](https://homepages.inf.ed.ac.uk/imurray2/bio.html).
+I am currently an independent Machine Learning researcher. I was revently a [Laplace Junior Chair](https://data-ens.github.io/jobs/) in Machine Learning at École Normale Supérieure, Paris in the group of Stéphane Mallat, Giulio Biroli and Garbiele Peyré and before that a postdoctoral fellow at [ETH Zurich](https://ai.ethz.ch/). I completed a PhD in Machine Learning in 2021 at the [University of Edinburgh](https://www.ed.ac.uk/informatics), supervised by Profs [Tim Hospedales](https://homepages.inf.ed.ac.uk/thospeda/) and [Iain Murray](https://homepages.inf.ed.ac.uk/imurray2/bio.html).
 
 **Research Interest**: My core interest is to mathematically understand mechanisms behind successful machine learning methods, e.g. neural networks, similarly to how physics describes the laws of nature. Recent machine learning models produce incredible results, but what is actually learned is often a mystery with unexplained failures cases and unknown risks in downstream applications. Scientific curiosity aside, by unpicking these models and the properties of the data they leverage, my research aims towards better performing, more interpretable and more reliable algorithms; and potentially a more fundamental understanding of the natural phenomena behind the data itself. 
 
