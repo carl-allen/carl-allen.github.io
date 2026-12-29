@@ -22,6 +22,8 @@ MScs in Artificial Intelligence and Data Science (<a href="https://www.ed.ac.uk/
 
 **Awards & Invited Talks**: Aside from the Best Paper (hon. mention) I have been awarded a research grant from the [Hasler Foundation](https://haslerstiftung.ch/) and have given several invited talks, including at Harvard Center of Mathematical Sciences & Applications and Astra-Zeneca.
 
+**New Blog Series (Part I):** [**Towards Understanding Language Models from First Principles: Latent Concepts and Representation Geometry**](/latent_structure_part1.html) ([code](https://github.com/carl-allen/latent-concept-model), [codebook](https://huggingface.co/datasets/carl-allen/qwen3-4b-lcm-codebook); *Part II coming soon*).
+
 ## Publications
 
   <p><strong>Unpicking Data at the Seams: VAEs, Disentanglement and Independent Components</strong>
