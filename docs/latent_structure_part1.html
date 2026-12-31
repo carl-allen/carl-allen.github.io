@@ -238,8 +238,13 @@
   }
   nav.toc a:hover { color: var(--navy); text-decoration: underline; }
   @media (max-width: 980px) {
-    .page-wrap { grid-template-columns: 1fr; max-width: 780px; }
+    .page-wrap { grid-template-columns: minmax(0, 1fr); max-width: 780px; padding: 10px 16px 64px; }
     nav.toc { display: none; }
+    main, article { min-width: 0; max-width: 100%; }
+    table.academic { display: block; overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+    pre, .eq-block { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    figure img, figure svg { max-width: 100%; height: auto; }
+    .float-donut { float: none; width: 100%; max-width: 340px; margin: 14px auto; }
   }
 
   article h2 {
